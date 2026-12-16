@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import init, { Role, eligible_ids, eligible_count, draw_champion } from '../src/lib/wasm/engine.js';
 import { parseState, initialState, getRoster, available, deliver, clearExile, narration, toggleLanguage } from '../src/lib/oracle.ts';
 import hadeeths from '../src/lib/hadeeths.json' with { type: 'json' };
+import { copy, championName, numberLabel } from '../src/lib/i18n.ts';
 
 await init({ module_or_path: await readFile(new URL('../src/lib/wasm/engine_bg.wasm', import.meta.url)) });
 const roster = getRoster();
@@ -56,7 +57,7 @@ test('malformed storage falls back safely', () => {
 });
 test('the two passages use their respective champion names', () => {
     const c=roster[0];
-    const h=narration(c,Role.Any);
+    const h=narration(c);
     assert.ok(h.en.includes(c.name));
     assert.ok(h.ar.includes(c.name_ar));
 });
@@ -93,7 +94,7 @@ test('every roster champion has a distinct titled bilingual passage', () => {
         assert.ok(Object.values(hadeeths).every(entry => typeof entry[field] === 'string' && entry[field].trim()));
     }
     for (const champion of roster) {
-        const h = narration(champion, Role.Any);
+        const h = narration(champion);
         assert.equal(h.titleEn, hadeeths[champion.id].title_en);
         assert.equal(h.titleAr, hadeeths[champion.id].title_ar);
         assert.ok(h.en.includes(hadeeths[champion.id].en));
@@ -104,14 +105,40 @@ test('every roster champion has a distinct titled bilingual passage', () => {
     }
 });
 
-test('changing roles leaves the champion-specific passage intact', () => {
-    const champion = roster.find(c => c.roles.length > 1);
-    const a = narration(champion, Role.Any);
-    const b = narration(champion, Role.Jungle);
-    assert.equal(a.titleEn, b.titleEn);
-    assert.equal(a.titleAr, b.titleAr);
-    assert.equal(a.en.split('\n\n')[1], b.en.split('\n\n')[1]);
-    assert.equal(a.ar.split('\n\n')[1], b.ar.split('\n\n')[1]);
-    assert.notEqual(a.en, b.en);
-    assert.notEqual(a.ar, b.ar);
+test('narration contains no appointed-role label in either language', () => {
+    for (const champion of roster) {
+        const h = narration(champion);
+        assert.doesNotMatch(h.en, /appointed role:/i);
+        assert.doesNotMatch(h.ar, /الموضع المختار/);
+        assert.ok(h.en.endsWith(hadeeths[champion.id].en));
+        assert.ok(h.ar.endsWith(hadeeths[champion.id].ar));
+    }
+});
+
+test('all UI copy keys and role labels have Arabic and English equivalents', () => {
+    assert.deepEqual(Object.keys(copy.en).sort(), Object.keys(copy.ar).sort());
+    assert.deepEqual(Object.keys(copy.en.positions), Object.keys(copy.ar.positions));
+    for (const [key, value] of Object.entries(copy.ar)) {
+        if (typeof value === 'string') {
+            assert.ok(value.trim(), key);
+            assert.doesNotMatch(value, /[a-z]/i, key);
+        }
+    }
+    for (const position of Object.values(copy.ar.positions)) {
+        assert.ok(position.trim());
+        assert.doesNotMatch(position, /[a-z]/i);
+    }
+    assert.equal(numberLabel('ar', 173), '١٧٣');
+    assert.equal(numberLabel('en', 173), '173');
+    assert.equal(copy.en.available(1), '1 eligible champion');
+    assert.match(copy.ar.available(173), /١٧٣/);
+});
+
+test('localized exile feedback uses the chosen language without mutating selection', () => {
+    const state = deliver(initialState(), () => 0);
+    const c = roster.find(champion => champion.id === state.latest.id);
+    assert.ok(copy.en.enteredExile(championName('en', c)).includes(c.name));
+    assert.ok(copy.ar.enteredExile(championName('ar', c)).includes(c.name_ar));
+    assert.doesNotMatch(copy.ar.enteredExile(championName('ar', c)), /[a-z]/i);
+    assert.deepEqual(toggleLanguage(state), { ...state, language: 'ar' });
 });

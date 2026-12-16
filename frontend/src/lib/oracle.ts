@@ -73,23 +73,13 @@ export function toggleLanguage(state: State): State {
 // Original fictional gaming narrations, not religious quotations.
 type HadeethEntry = { title_en: string; title_ar: string; en: string; ar: string };
 const catalog: Record<string, HadeethEntry> = hadeeths;
-const lanes: Record<Role, { en: string; ar: string }> = {
-    [Role.Any]: { en: 'Any eligible role', ar: 'أي موضع مناسب' },
-    [Role.Top]: { en: 'Top', ar: 'المسار العلوي' },
-    [Role.Jungle]: { en: 'Jungle', ar: 'الأدغال' },
-    [Role.Mid]: { en: 'Mid', ar: 'المسار الأوسط' },
-    [Role.Bot]: { en: 'Bot', ar: 'المسار السفلي' },
-    [Role.Support]: { en: 'Support', ar: 'الدعم' },
-};
-
-export function narration(champion: Champion, role: Role) {
+export function narration(champion: Champion) {
     const entry = catalog[champion.id];
     if (!entry) throw new Error(`No hadeeth for champion ${champion.id}`);
-    const lane = lanes[role];
     return {
         titleEn: entry.title_en,
         titleAr: entry.title_ar,
-        en: `It was narrated among the people of the Rift concerning ${champion.name}:\n\n${entry.en}\n\nAppointed role: ${lane.en}.`,
-        ar: `رُوي عن أهل الصدع في شأن ${champion.name_ar}:\n\n${entry.ar}\n\nالموضع المختار: ${lane.ar}.`,
+        en: `Thus it is recorded in the scrolls of the Rift concerning ${champion.name}:\n\n${entry.en}`,
+        ar: `هكذا سُطّر في لفائف الصدع في شأن ${champion.name_ar}:\n\n${entry.ar}`,
     };
 }
