@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import init, { Role, eligible_ids, eligible_count, draw_champion } from '../src/lib/wasm/engine.js';
-import { parseState, initialState, getRoster, available, deliver, clearExile, narration } from '../src/lib/oracle.ts';
+import { parseState, initialState, getRoster, available, deliver, clearExile, narration, toggleLanguage } from '../src/lib/oracle.ts';
+import hadeeths from '../src/lib/hadeeths.json' with { type: 'json' };
 
 await init({ module_or_path: await readFile(new URL('../src/lib/wasm/engine_bg.wasm', import.meta.url)) });
 const roster = getRoster();
@@ -65,4 +66,52 @@ test('retry sentinel rejects the incomplete bucket', () => {
     assert.equal(eligible_count(Role.Any,excluded),3);
     assert.equal(draw_champion(Role.Any,excluded,0xffffffff),-2);
     assert.equal(draw_champion(Role.Any,excluded,0xfffffffe),keep[2]);
+});
+
+test('existing v1 session migrates to English without losing exile or latest draw', () => {
+    const { language, ...old } = deliver({ ...initialState(), role: Role.Jungle }, () => 0);
+    assert.equal(language, 'en');
+    assert.deepEqual(parseState(JSON.stringify(old), roster), { ...old, language: 'en' });
+    assert.deepEqual(parseState(JSON.stringify({ ...old, language: 'fr' }), roster), { ...old, language: 'en' });
+});
+
+test('language toggle changes only language, persists, and survives clearing exile', () => {
+    const state = deliver({ ...initialState(), role: Role.Mid }, () => 0);
+    const arabic = toggleLanguage(state);
+    assert.deepEqual(arabic, { ...state, language: 'ar' });
+    assert.equal(available(arabic), available(state));
+    assert.deepEqual(parseState(JSON.stringify(arabic), roster), arabic);
+    assert.deepEqual(toggleLanguage(arabic), state);
+    assert.deepEqual(clearExile(arabic), { ...arabic, exiled: [], latest: null });
+});
+
+test('every roster champion has a distinct titled bilingual passage', () => {
+    assert.deepEqual(Object.keys(hadeeths).map(Number).sort((a,b)=>a-b),
+        roster.map(c=>c.id).sort((a,b)=>a-b));
+    for (const field of ['title_en', 'title_ar', 'en', 'ar']) {
+        assert.equal(new Set(Object.values(hadeeths).map(entry => entry[field])).size, roster.length);
+        assert.ok(Object.values(hadeeths).every(entry => typeof entry[field] === 'string' && entry[field].trim()));
+    }
+    for (const champion of roster) {
+        const h = narration(champion, Role.Any);
+        assert.equal(h.titleEn, hadeeths[champion.id].title_en);
+        assert.equal(h.titleAr, hadeeths[champion.id].title_ar);
+        assert.ok(h.en.includes(hadeeths[champion.id].en));
+        assert.ok(h.ar.includes(hadeeths[champion.id].ar));
+        assert.ok(h.en.includes(champion.name));
+        assert.ok(h.ar.includes(champion.name_ar));
+        assert.doesNotMatch(h.ar + h.titleAr, /[a-z]/i);
+    }
+});
+
+test('changing roles leaves the champion-specific passage intact', () => {
+    const champion = roster.find(c => c.roles.length > 1);
+    const a = narration(champion, Role.Any);
+    const b = narration(champion, Role.Jungle);
+    assert.equal(a.titleEn, b.titleEn);
+    assert.equal(a.titleAr, b.titleAr);
+    assert.equal(a.en.split('\n\n')[1], b.en.split('\n\n')[1]);
+    assert.equal(a.ar.split('\n\n')[1], b.ar.split('\n\n')[1]);
+    assert.notEqual(a.en, b.en);
+    assert.notEqual(a.ar, b.ar);
 });
