@@ -1,14 +1,20 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import init, { Role } from './lib/wasm/engine.js';
-  import { available, clearExile, deliver, getRoster, initialState, narration, parseState, roles, storageKey, toggleLanguage, type Champion } from './lib/oracle';
+  import { available, awaitsVerdict, clearExile, deliver, getRoster, initialState, isReckoningDue, isRevealing, narration, parseState, recordVerdict, roles, RECKONING_DELAY_MS, storageKey, toggleLanguage, type Champion, type Verdict } from './lib/oracle';
 
   import { copy, championName, numberLabel } from './lib/i18n';
+  import { judgment } from './lib/judgment';
 
   let roster = $state<Champion[]>([]);
   let session = $state(initialState());
   let ready = $state(false);
   let preferenceLoaded = $state(false);
+  let clock = $state(Date.now());
+  let deferred = $state(false);
+  let resultOpen = $state(false);
+  let reckoningDialog = $state<HTMLDialogElement>();
+  let closeResult = $state<HTMLButtonElement>();
   let error = $state<'engineError' | 'drawError' | null>(null);
   let storageWarning = $state(false);
   type Notice = { kind: 'entered'; id: number } | { kind: 'cleared' | 'exhausted' };
@@ -18,8 +24,15 @@
   const direction = $derived(session.language === 'ar' ? 'rtl' : 'ltr');
 
   const labels = $derived(new Map(roster.map(c => [c.id, c])));
-  const champion = $derived(session.latest ? labels.get(session.latest.id) : undefined);
+  const revealing = $derived(isRevealing(session, clock));
+  const verdictPending = $derived(awaitsVerdict(session));
+  const reckoningDue = $derived(isReckoningDue(session, clock));
+  const champion = $derived(session.latest && !revealing ? labels.get(session.latest.id) : undefined);
+  const visibleExiles = $derived(session.exiled.filter(id => !revealing || id !== session.latest?.id));
+  const verdict = $derived(session.latest?.verdict ?? null);
+  const judgmentText = $derived(champion && verdict ? judgment(champion, verdict, session.language) : null);
   const hadeeth = $derived(champion ? narration(champion) : null);
+  const modalWanted = $derived(ready && !!champion && ((reckoningDue && !deferred) || resultOpen));
   const count = $derived(ready ? available(session) : 0);
 
   function nameFor(id: number): string {
@@ -28,7 +41,7 @@
   }
 
   const message = $derived(
-    notice?.kind === 'entered' ? t.enteredExile(nameFor(notice.id)) :
+    notice?.kind === 'entered' && !revealing ? t.enteredExile(nameFor(notice.id)) :
     notice?.kind === 'cleared' ? t.cleared :
     notice?.kind === 'exhausted' ? t.exhaustedNotice : ''
   );
@@ -44,7 +57,8 @@
     preferenceLoaded = true;
     init().then(() => {
       roster = getRoster();
-      session = { ...parseState(saved, roster), language: session.language };
+      clock = Date.now();
+      session = { ...parseState(saved, roster, clock), language: session.language };
       ready = true;
     }).catch(() => { error = 'engineError'; });
   });
@@ -65,6 +79,28 @@
     }
   });
 
+  // Both deadlines are absolute, so a reload cannot restart either wait.
+  // Schedule only future boundaries; clean them up if this draw changes.
+  $effect(() => {
+    const revealAt = session.latest?.revealAt;
+    const now = Date.now();
+    clock = now;
+    if (revealAt === undefined) return;
+    const timers = [revealAt, revealAt + RECKONING_DELAY_MS]
+      .filter(deadline => deadline > now)
+      .map(deadline => window.setTimeout(() => {
+        clock = Math.max(Date.now(), deadline);
+      }, deadline - now));
+    return () => timers.forEach(timer => window.clearTimeout(timer));
+  });
+
+  // A native modal provides focus trapping, keyboard handling and a backdrop.
+  $effect(() => {
+    if (!reckoningDialog) return;
+    if (modalWanted && !reckoningDialog.open) reckoningDialog.showModal();
+    if (!modalWanted && reckoningDialog.open) reckoningDialog.close();
+  });
+
   function changeLanguage() {
     session = toggleLanguage(session);
     // Before the engine is ready, persist only the language preference.
@@ -82,17 +118,22 @@
   }
 
   function select(role: Role) {
+    if (revealing) return;
     session = { ...session, role };
     notice = null;
   }
 
   function summon() {
+    if (!ready || revealing || verdictPending) return;
     try {
-      const next = deliver(session);
+      clock = Date.now();
+      const next = deliver(session, undefined, clock);
       if (next === session) {
         notice = { kind: 'exhausted' };
         return;
       }
+      deferred = false;
+      resultOpen = false;
       session = next;
       error = null;
       notice = { kind: 'entered', id: next.latest!.id };
@@ -101,8 +142,32 @@
     }
   }
 
+  async function answer(value: Verdict) {
+    const next = recordVerdict(session, value);
+    if (next === session) return;
+    deferred = true;
+    resultOpen = true;
+    session = next;
+    await tick();
+    closeResult?.focus();
+  }
+
+  function dismissReckoning() {
+    deferred = true;
+    resultOpen = false;
+  }
+
+  function cancelReckoning(event: Event) {
+    event.preventDefault();
+    dismissReckoning();
+  }
+
   function reset() {
-    session = clearExile(session);
+    const next = clearExile(session);
+    if (next === session) return;
+    deferred = false;
+    resultOpen = false;
+    session = next;
     notice = { kind: 'cleared' };
   }
 </script>
@@ -122,7 +187,7 @@
   <main class="layout">
     <section class="oracle">
       <div class="panel controls">
-        <fieldset disabled={!ready}>
+        <fieldset disabled={!ready || revealing}>
           <legend>{t.selectRole}</legend>
           <div class="positions">
             {#each roles as role (role.value)}
@@ -139,14 +204,21 @@
           </div>
         </fieldset>
         <p class="available">{ready ? t.available(count) : t.loading}</p>
-        <button class="deliver" onclick={summon} disabled={!ready || count === 0}>{t.deliver}</button>
+        <button class="deliver" onclick={summon} disabled={!ready || count === 0 || revealing || verdictPending}>{t.deliver}</button>
         {#if ready && count === 0}<p>{t.exhausted}</p>{/if}
         {#if error}<p role="alert" class="warning">{t[error]}</p>{/if}
       </div>
 
-      <div class="panel revelation">
+      <div class="panel revelation" aria-busy={revealing}>
         <div class="scroll-toolbar">{t.hadeeth}</div>
-        {#if champion && hadeeth}
+        {#if revealing}
+          <div class="empty prayer" role="status">
+            <span class="prayer-icon" aria-hidden="true">🤲</span>
+            <h2>{t.awaitingRevelation}</h2>
+            <p>{t.prayerText}</p>
+            <div class="prayer-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+          </div>
+        {:else if champion && hadeeth}
           <article lang={session.language} dir={direction}>
             <div class="champion-name">
               <span aria-hidden="true">✧</span>
@@ -165,23 +237,53 @@
           </div>
         {/if}
       </div>
+
+      {#if champion && verdict && judgmentText && !resultOpen}
+        {@render judgmentResult()}
+      {:else if champion && reckoningDue && deferred}
+        <button class="reopen" type="button" onclick={() => deferred = false}>{t.answerReckoning}</button>
+      {/if}
     </section>
 
     <aside class="panel exile">
-      <div class="exile-head"><h2>{t.exile}</h2><span class="exile-count" dir="ltr"><bdi>{numberLabel(session.language, session.exiled.length)}</bdi><span>/</span><bdi>{numberLabel(session.language, roster.length)}</bdi></span></div>
+      <div class="exile-head"><h2>{t.exile}</h2><span class="exile-count" dir="ltr"><bdi>{numberLabel(session.language, visibleExiles.length)}</bdi><span>/</span><bdi>{numberLabel(session.language, roster.length)}</bdi></span></div>
       <p>{t.exileDescription}</p>
-      {#if session.exiled.length === 0}
+      {#if visibleExiles.length === 0}
         <p class="empty-exile">{t.emptyExile}</p>
       {:else}
         <ul>
-          {#each session.exiled as id (id)}
+          {#each visibleExiles as id (id)}
             <li>{nameFor(id)}</li>
           {/each}
         </ul>
       {/if}
-      <button class="reset" onclick={reset} disabled={!ready || session.exiled.length === 0}>{t.clearExile}</button>
+      <button class="reset" onclick={reset} disabled={!ready || session.exiled.length === 0 || revealing || verdictPending}>{t.clearExile}</button>
     </aside>
   </main>
+
+  {#snippet judgmentResult()}
+    <div class:blessing={verdict === 'obeyed'} class:curse={verdict === 'defied'} class="judgment-result" role="status">
+      <span class="judgment-symbol" aria-hidden="true">{verdict === 'obeyed' ? '✧' : '⚡'}</span>
+      <p>{judgmentText}</p>
+    </div>
+  {/snippet}
+
+  <dialog class="reckoning" aria-label={t.judgment} bind:this={reckoningDialog} oncancel={cancelReckoning}>
+    {#if champion}
+      {#if !verdict}<h2>{t.judgment}</h2>{/if}
+      {#if verdict && judgmentText}
+        {@render judgmentResult()}
+        <button class="dismiss" type="button" bind:this={closeResult} onclick={dismissReckoning}>{t.dismiss}</button>
+      {:else}
+        <p class="question">{t.verdictQuestion(championName(session.language, champion))}</p>
+        <div class="verdict-actions">
+          <button class="obey" type="button" onclick={() => answer('obeyed')}>{t.obeyed}</button>
+          <button class="defy" type="button" onclick={() => answer('defied')}>{t.defied}</button>
+        </div>
+        <button class="dismiss" type="button" onclick={dismissReckoning}>{t.notYet}</button>
+      {/if}
+    {/if}
+  </dialog>
 
   <p class="feedback" role="status">{message}</p>
   {#if storageWarning}<p class="warning" role="alert">{t.storageWarning}</p>{/if}
@@ -244,6 +346,37 @@
   .globe::after { content: ''; position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px solid currentColor; }
   .empty { text-align: center; padding: 46px 20px; }
   .empty > span, .champion-name > span { color: #daba7b; font-size: 36px; }
+  .prayer { min-height: 250px; display: grid; justify-items: center; align-content: center; gap: 10px; }
+  .prayer .prayer-icon { font-size: 56px; display: inline-block; animation: supplication 1.25s ease-in-out infinite alternate; }
+  .prayer h2 { font-size: clamp(1.25rem, 3vw, 1.7rem); }
+  .prayer-dots { display: flex; gap: 7px; margin-top: 10px; }
+  .prayer-dots i { width: 6px; height: 6px; background: #daba7f; border-radius: 50%; animation: supplication .8s ease-in-out infinite alternate; }
+  .prayer-dots i:nth-child(2) { animation-delay: .15s; }
+  .prayer-dots i:nth-child(3) { animation-delay: .30s; }
+  @keyframes supplication { from { opacity: .48; transform: translateY(2px); } to { opacity: 1; transform: translateY(-4px); } }
+  @media (prefers-reduced-motion: reduce) { .prayer .prayer-icon, .prayer-dots i { animation: none; } }
+  .reckoning { box-sizing: border-box; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; margin: auto; padding: 24px; background: #1a2820; color: #e9e5d9; border: 1px solid #987b48; border-radius: 13px; box-shadow: 0 24px 90px #0008; }
+  .reckoning[open] { display: grid; gap: 18px; }
+  .reckoning::backdrop { background: #07110cbb; }
+  .question { font-size: 1.05em; }
+  .dismiss, .reopen { background: transparent; color: #e1cfa9; border: 1px solid #77684b; padding: 8px 14px; }
+  .dismiss:hover, .reopen:hover { background: #3a3726; }
+  .reckoning h2 { font-size: 1.65rem; }
+  .verdict-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .verdict-actions button { padding: 10px 14px; font-weight: 650; }
+  .obey { background: #294b3a; color: #e0e9bb; border: 1px solid #799579; }
+  .obey:hover { background: #375d45; }
+  .defy { background: #442823; color: #f0c4aa; border: 1px solid #98604e; }
+  .defy:hover { background: #5c352e; }
+  .judgment-result { border: 1px solid; border-radius: 10px; padding: 20px; text-align: start; }
+  .judgment-result.blessing { border-color: #8da46d; background: #263e2e; color: #e6eaca; }
+  .judgment-result.curse { border-color: #ab6950; background: #382320; color: #f5d3c2; }
+  .judgment-symbol { display: block; text-align: center; color: inherit; font-size: 1.7rem; }
+  .judgment-result p { line-height: 1.8; overflow-wrap: anywhere; }
+  .judgment-result.curse p { font-weight: 800; letter-spacing: .015em; }
+  .page[lang="ar"] .judgment-result.curse p { letter-spacing: normal; }
+  .page[lang="ar"] .judgment-result p { font-size: 20px; line-height: 2; }
+  @media (max-width: 470px) { .reckoning { padding: 16px; } .verdict-actions { grid-template-columns: 1fr; } .judgment-result { padding: 16px; } }
   .empty p { color: #aebfaf; margin-top: 12px; }
   .champion-name { padding: 22px; text-align: center; border-bottom: 1px solid #394b3e; }
   .champion-name h2 { font-size: 2.2rem; overflow-wrap: anywhere; }

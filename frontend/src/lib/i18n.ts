@@ -25,6 +25,15 @@ type Copy = {
     enteredExile: (name: string) => string;
     cleared: string;
     unknownChampion: string;
+    awaitingRevelation: string;
+    prayerText: string;
+    judgment: string;
+    verdictQuestion: (name: string) => string;
+    obeyed: string;
+    defied: string;
+    notYet: string;
+    answerReckoning: string;
+    dismiss: string;
     footer: string;
 };
 
@@ -61,6 +70,15 @@ export const copy: Record<Language, Copy> = {
         enteredExile: name => `${name} has entered Exile.`,
         cleared: 'Exile has been cleared. All champions are eligible again.',
         unknownChampion: 'Champion',
+        awaitingRevelation: 'Awaiting the sacred decree…',
+        prayerText: 'Take a moment of devotion. The scroll shall be revealed.',
+        judgment: 'The Reckoning',
+        verdictQuestion: name => `Didst thou lock in ${name}, as the scroll commanded?`,
+        obeyed: 'Yes, I obeyed',
+        defied: 'No, I defied the decree',
+        notYet: 'Not yet',
+        answerReckoning: 'Answer the Reckoning',
+        dismiss: 'Close',
         footer: 'Fan-made fictional gaming narrations · Rust & WebAssembly',
     },
     ar: {
@@ -87,6 +105,15 @@ export const copy: Record<Language, Copy> = {
         enteredExile: name => `أُرسل ${name} إلى المنفى.`,
         cleared: 'أُخلي المنفى. جميع الأبطال متاحون من جديد.',
         unknownChampion: 'البطل',
+        awaitingRevelation: 'نترقب المرسوم المقدس…',
+        prayerText: 'تمهّل لحظةً من التعبّد، فاللفافة ستكشف عن أمرها.',
+        judgment: 'ساعة الحساب',
+        verdictQuestion: name => `هل ثبّتَّ اختيار ${name} كما أمرتك اللفافة؟`,
+        obeyed: 'نعم، أطعت المرسوم',
+        defied: 'لا، عصيت المرسوم',
+        notYet: 'ليس بعد',
+        answerReckoning: 'أجب عن الحساب',
+        dismiss: 'إغلاق',
         footer: 'روايات خيالية للعبة من تأليف المعجبين · رست وويب أسمبلي',
     },
 };

@@ -139,6 +139,24 @@ mod tests {
     }
 
     #[test]
+    fn observed_secondary_roles_are_eligible() {
+        // Regression: Sylas was previously only assigned Top and Mid.
+        assert!(eligible_ids(Role::Jungle, &[]).contains(&517));
+        assert!(eligible_ids(Role::Support, &[]).contains(&517));
+        assert!(!eligible_ids(Role::Jungle, &[517]).contains(&517));
+        // Examples of other observed, non-traditional role choices.
+        for id in [
+            14, 31, 143, 122, 950, 133, 105, 54, 246, 126, 805, 98, 2, 68,
+        ] {
+            assert!(eligible_ids(Role::Jungle, &[]).contains(&id), "{id}");
+        }
+        assert!(eligible_ids(Role::Bot, &[]).contains(&30)); // Karthus APC
+        assert!(eligible_ids(Role::Mid, &[]).contains(&887)); // Gwen
+        assert!(eligible_ids(Role::Top, &[]).contains(&34)); // Anivia
+        assert!(eligible_ids(Role::Support, &[]).contains(&60)); // Elise
+    }
+
+    #[test]
     fn exile_applies_across_every_role() {
         let c = roster().iter().find(|c| c.roles.len() > 1).unwrap();
         for role in ROLES {
