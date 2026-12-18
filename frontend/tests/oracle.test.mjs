@@ -240,12 +240,12 @@ test('every decree and both judgments are stable, bilingual, and name their cham
     }
 });
 
-test('the Reckoning starts only after a persisted 12-second reading period', () => {
+test('the Reckoning starts only after a persisted 6-second reading period', () => {
     const now = 100_000;
     const state = deliver(initialState(), () => 0, now);
     const revealAt = now + REVELATION_DELAY_MS;
     const due = revealAt + RECKONING_DELAY_MS;
-    assert.equal(RECKONING_DELAY_MS, 12_000);
+    assert.equal(RECKONING_DELAY_MS, 6_000);
     assert.equal(isReckoningDue(initialState(), due), false);
     assert.equal(isReckoningDue(state, revealAt), false);
     assert.equal(isReckoningDue(state, due - 1), false);

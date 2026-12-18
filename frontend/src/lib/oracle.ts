@@ -8,7 +8,7 @@ export type Verdict = 'obeyed' | 'defied';
 export type Revelation = { id: number; role: Role; revealAt: number; verdict: Verdict | null };
 export type State = { role: Role; exiled: number[]; latest: Revelation | null; language: Language };
 export const REVELATION_DELAY_MS = 2500;
-export const RECKONING_DELAY_MS = 12_000;
+export const RECKONING_DELAY_MS = 6_000;
 export const storageKey = 'hadeeth-delivery:v1';
 export const roles = [
     { value: Role.Top, label: 'Top', icon: 'top' },

@@ -213,7 +213,25 @@
         <div class="scroll-toolbar">{t.hadeeth}</div>
         {#if revealing}
           <div class="empty prayer" role="status">
-            <span class="prayer-icon" aria-hidden="true">🤲</span>
+            <div class="prayer-scene" aria-hidden="true">
+              <div class="prayer-mat"></div>
+              <div class="worshipper">
+                <div class="worshipper-foot"></div>
+                <div class="worshipper-shin"></div>
+                <div class="worshipper-thigh"></div>
+                <div class="worshipper-upper">
+                  <div class="worshipper-robe"></div>
+                  <div class="worshipper-head"></div>
+                  <div class="worshipper-sleeve"></div>
+                  <div class="worshipper-arm"></div>
+                </div>
+              </div>
+              <div class="kaaba">
+                <div class="kaaba-side"></div>
+                <div class="kaaba-roof"></div>
+                <div class="kaaba-front"><div class="kaaba-door"></div></div>
+              </div>
+            </div>
             <h2>{t.awaitingRevelation}</h2>
             <p>{t.prayerText}</p>
             <div class="prayer-dots" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -347,14 +365,38 @@
   .empty { text-align: center; padding: 46px 20px; }
   .empty > span, .champion-name > span { color: #daba7b; font-size: 36px; }
   .prayer { min-height: 250px; display: grid; justify-items: center; align-content: center; gap: 10px; }
-  .prayer .prayer-icon { font-size: 56px; display: inline-block; animation: supplication 1.25s ease-in-out infinite alternate; }
+  /* A small, CSS-drawn prayer scene. Keep its physical direction in RTL too. */
+  .prayer-scene { position: relative; isolation: isolate; direction: ltr; width: 232px; max-width: 100%; height: 125px; }
+  .prayer-scene::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 74% 52%, #daba7b20, transparent 63%); }
+  .prayer-scene::after { content: ''; position: absolute; bottom: 7px; left: 5px; right: 5px; height: 1px; background: linear-gradient(to right, transparent, #a38b5866 25%, #a38b5866 80%, transparent); z-index: -1; }
+  .prayer-mat { position: absolute; bottom: 8px; left: 8px; width: 107px; height: 10px; background: #77613d; border: 1px solid #b99a61; border-radius: 2px; transform: skewX(-28deg); box-sizing: border-box; }
+  .prayer-mat::after { content: ''; position: absolute; inset: 2px 7px; border: 1px solid #c3a66e77; }
+  .worshipper { position: absolute; left: 10px; bottom: 12px; width: 110px; height: 98px; }
+  .worshipper-foot { position: absolute; left: 9px; bottom: 0; width: 26px; height: 11px; background: #a67c5b; border-radius: 8px 3px 5px 8px; }
+  .worshipper-shin { position: absolute; left: 24px; bottom: 0; width: 55px; height: 15px; background: linear-gradient(#b2b3a2, #8c9481); border-radius: 8px 12px 7px 5px; }
+  .worshipper-thigh { position: absolute; left: 35px; bottom: 12px; width: 45px; height: 23px; background: linear-gradient(#ded9c4, #b9bca8); border-radius: 8px 16px 15px 9px; transform: rotate(28deg); transform-origin: left center; }
+  .worshipper-upper { position: absolute; left: 31px; top: 6px; width: 65px; height: 65px; transform-origin: 16px 62px; animation: prayer-bow 2.5s ease-in-out infinite; }
+  .worshipper-robe { position: absolute; left: 2px; top: 22px; width: 30px; height: 43px; border-radius: 11px 12px 7px 9px; background: linear-gradient(110deg, #f0ead6, #b8bcaa); }
+  .worshipper-head { position: absolute; left: 9px; top: 0; width: 23px; height: 25px; background: #bd9674; border-radius: 48% 47% 45% 46%; }
+  .worshipper-head::before { content: ''; position: absolute; top: -1px; left: -1px; width: 24px; height: 11px; background: #ede7d3; border-radius: 50% 60% 13% 15%; }
+  .worshipper-head::after { content: ''; position: absolute; top: 12px; right: -3px; width: 6px; height: 5px; background: #bd9674; border-radius: 0 80% 50% 0; }
+  .worshipper-sleeve { position: absolute; left: 19px; top: 27px; width: 12px; height: 29px; background: #d2d1bd; border-radius: 7px; transform: rotate(-21deg); transform-origin: top center; }
+  .worshipper-arm { position: absolute; left: 27px; top: 48px; width: 25px; height: 10px; background: linear-gradient(to right, #d2d1bd 65%, #bd9674 65%); border-radius: 6px; transform: rotate(25deg); transform-origin: left center; }
+  .kaaba { position: absolute; right: 11px; bottom: 9px; width: 83px; height: 87px; }
+  .kaaba-front { position: absolute; inset: 11px 19px 0 0; background: linear-gradient(100deg, #252824, #121511); border: 1px solid #45473d; }
+  .kaaba-roof { position: absolute; inset: 0 0 auto; height: 12px; background: #34362e; clip-path: polygon(0 100%, 23% 0, 100% 0, 77% 100%); }
+  .kaaba-side { position: absolute; top: 0; right: 0; width: 19px; height: 87px; background: #0b100d; clip-path: polygon(0 13%, 100% 0, 100% 87%, 0 100%); }
+  .kaaba-front::before, .kaaba-side::before { content: ''; position: absolute; left: 0; right: 0; top: 16px; height: 8px; box-sizing: border-box; background: #c6a264; border-block: 1px solid #efd299; }
+  .kaaba-side::before { top: 21px; transform: skewY(-30deg); background: #a28249; border-color: #c5a269; }
+  .kaaba-door { position: absolute; right: 10px; bottom: 8px; width: 14px; height: 24px; border: 1px solid #e3c58b; background: linear-gradient(90deg, #af8e50 45%, #d5b775 45% 55%, #af8e50 55%); }
+  @keyframes prayer-bow { 0%, 100% { transform: rotate(7deg); } 45%, 65% { transform: rotate(33deg); } }
   .prayer h2 { font-size: clamp(1.25rem, 3vw, 1.7rem); }
   .prayer-dots { display: flex; gap: 7px; margin-top: 10px; }
   .prayer-dots i { width: 6px; height: 6px; background: #daba7f; border-radius: 50%; animation: supplication .8s ease-in-out infinite alternate; }
   .prayer-dots i:nth-child(2) { animation-delay: .15s; }
   .prayer-dots i:nth-child(3) { animation-delay: .30s; }
   @keyframes supplication { from { opacity: .48; transform: translateY(2px); } to { opacity: 1; transform: translateY(-4px); } }
-  @media (prefers-reduced-motion: reduce) { .prayer .prayer-icon, .prayer-dots i { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .worshipper-upper { animation: none; transform: rotate(7deg); } .prayer-dots i { animation: none; } }
   .reckoning { box-sizing: border-box; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; margin: auto; padding: 24px; background: #1a2820; color: #e9e5d9; border: 1px solid #987b48; border-radius: 13px; box-shadow: 0 24px 90px #0008; }
   .reckoning[open] { display: grid; gap: 18px; }
   .reckoning::backdrop { background: #07110cbb; }
