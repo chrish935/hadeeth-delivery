@@ -4,6 +4,7 @@
   import { available, awaitsVerdict, clearExile, deliver, getRoster, initialState, isReckoningDue, isRevealing, narration, parseState, recordVerdict, roles, RECKONING_DELAY_MS, storageKey, toggleLanguage, type Champion, type Verdict } from './lib/oracle';
 
   import { copy, championName, numberLabel } from './lib/i18n';
+  import Afterlife from './lib/Afterlife.svelte';
   import { judgment } from './lib/judgment';
 
   let roster = $state<Champion[]>([]);
@@ -30,6 +31,8 @@
   const champion = $derived(session.latest && !revealing ? labels.get(session.latest.id) : undefined);
   const visibleExiles = $derived(session.exiled.filter(id => !revealing || id !== session.latest?.id));
   const verdict = $derived(session.latest?.verdict ?? null);
+  // The player may change the role selector after receiving the decree.
+  const fillReward = $derived(verdict === 'obeyed' && session.latest?.role === Role.Any);
   const judgmentText = $derived(champion && verdict ? judgment(champion, verdict, session.language) : null);
   const hadeeth = $derived(champion ? narration(champion) : null);
   const modalWanted = $derived(ready && !!champion && ((reckoningDue && !deferred) || resultOpen));
@@ -281,8 +284,17 @@
 
   {#snippet judgmentResult()}
     <div class:blessing={verdict === 'obeyed'} class:curse={verdict === 'defied'} class="judgment-result" role="status">
-      <span class="judgment-symbol" aria-hidden="true">{verdict === 'obeyed' ? '✧' : '⚡'}</span>
+      {#if resultOpen}
+        <Afterlife paradise={verdict === 'obeyed'} fill={fillReward} />
+      {:else}
+        <span class="judgment-symbol" aria-hidden="true">{verdict === 'obeyed' ? '✧' : '⚡'}</span>
+      {/if}
       <p>{judgmentText}</p>
+      {#if fillReward}
+        <p class="fill-reward">{session.language === 'ar'
+          ? 'تُفتح لك أبواب الجنّة الثمانية! رضيت بكلّ مسار، فلتجرِ من تحتك أنهار النقاط، وليُشِدْ بك حتى لاعب أدغال الخصم!'
+          : 'Eight gates of Jannah swing wide for thee! Thou didst accept every lane. May rivers of LP flow beneath thy feet, and may even the enemy jungler honor thee!'}</p>
+      {/if}
     </div>
   {/snippet}
 
@@ -411,6 +423,7 @@
   .defy { background: #442823; color: #f0c4aa; border: 1px solid #98604e; }
   .defy:hover { background: #5c352e; }
   .judgment-result { border: 1px solid; border-radius: 10px; padding: 20px; text-align: start; }
+  .judgment-result .fill-reward { color: #ffdc8b; margin-top: .8em; font-weight: 650; }
   .judgment-result.blessing { border-color: #8da46d; background: #263e2e; color: #e6eaca; }
   .judgment-result.curse { border-color: #ab6950; background: #382320; color: #f5d3c2; }
   .judgment-symbol { display: block; text-align: center; color: inherit; font-size: 1.7rem; }
